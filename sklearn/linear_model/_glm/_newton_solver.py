@@ -391,8 +391,7 @@ class NewtonSolver(ABC):
         ls_converged = False
         sigma = 0.00048828125  # 1/2**11, also called c1
         xp, _ = get_namespace(X)
-        # Use the input dtype's precision; on Array API backends the loss may
-        # be a Python float instead of a NumPy scalar.
+        # Scale the line-search roundoff checks with the input dtype's precision.
         eps = 16 * xp.finfo(X.dtype).eps
         alpha = 1  # initial step size, Newton methods should always try 1 first.
 
@@ -703,13 +702,9 @@ class NewtonSolver(ABC):
 
 
 class NewtonCholeskySolver(NewtonSolver):
-    """Cholesky based Newton solver.
+    """Newton solver for the full-Hessian system ``H @ coef_newton = -g``.
 
-    The inner solver for finding the Newton step
-
-        H @ coef_newton = -g
-
-    uses Cholesky based linear solver.
+    The multinomial solution uses the flat coefficient layout of LinearModelLoss.
     """
 
     def __init__(
@@ -742,10 +737,9 @@ class NewtonCholeskySolver(NewtonSolver):
         self.is_multinomial_no_penalty = (
             self.linear_loss.base_loss.is_multiclass and self.l2_reg_strength == 0
         )
-        # For unregularized multinomial models, shift all classes so the last
-        # class has zero coefficients, without changing predicted probabilities.
-        # With regularization, only the unpenalized intercept can be shifted.
-        # Both backends use this convention before their first Newton step.
+        # Use the last class as the reference for unpenalized coordinates.
+        # Shifting all classes by the same amount preserves probabilities.
+        # With L2 regularization, only a fitted intercept can be shifted.
         xp, _ = get_namespace(X)
         if not _is_numpy_namespace(xp):
             if self.is_multinomial_no_penalty:
@@ -762,10 +756,8 @@ class NewtonCholeskySolver(NewtonSolver):
             # As with LinearModelLoss, we always are contiguous in n_classes.
             self.coef = self.coef.ravel(order="F")
             n_classes = self.linear_loss.base_loss.n_classes
-        # Note that the computation of gradient in LinearModelLoss follows the shape of
-        # coef.
+        # Preallocate the derivative buffers used by the NumPy loss.
         self.gradient = np.empty_like(self.coef)
-        # But the hessian is always 2d.
         n = self.coef.size
         self.hessian = np.empty_like(self.coef, shape=(n, n))
         if self.is_multinomial_no_penalty:
@@ -812,10 +804,11 @@ class NewtonCholeskySolver(NewtonSolver):
         )
 
     def prepare_gradient_hessian(self):
-        """Prepare gradient and hessian, in particular for the multiclass case.
+        """Prepare the gradient and Hessian for the inner solve.
 
-        This can't go into update_gradient_hessian because we need to keep the original
-        self.gradient and self.hessian for line search and convergence checks.
+        Keep the full-size gradient for the line-search slope and the full-size
+        Hessian for the Newton decrement. Zero derivative entries for fixed
+        coordinates in place and omit them from the returned arrays.
         """
         xp, _ = get_namespace(self.coef)
         # Note: The following case distinction could also be shifted to the
@@ -825,8 +818,8 @@ class NewtonCholeskySolver(NewtonSolver):
             # at least the intercepts. This can be seen by noting that predicted
             # probabilities are invariant under shifting all coefficients of a single
             # feature j for all classes by the same amount c:
-            #   coef[k, :] -> coef[k, :] + c    =>    proba stays the same
-            # where we have assumed coef.shape = (n_classes, n_features).
+            #   coef[:, j] += c
+            # in the (n_classes, n_dof) coefficient matrix.
             # Therefore, also the loss (-log-likelihood), gradient and hessian stay the
             # same, see
             # Noah Simon and Jerome Friedman and Trevor Hastie. (2013) "A Blockwise
@@ -853,7 +846,6 @@ class NewtonCholeskySolver(NewtonSolver):
             #             [3,  9, x, 21, 22, x]
             #             [4, 10, x, 22, 28, x]
             #             [x,  x, x,  x, x,  x]
-            # The following slicing triggers copies of gradient and hessian.
             gradient = _ravel(xp.reshape(self.gradient, (-1, n_classes))[:, :-1], xp=xp)
             hessian = xp.reshape(
                 xp.reshape(self.hessian, (n_dof, n_classes, n_dof, n_classes))[
@@ -957,10 +949,8 @@ class NewtonCholeskySolver(NewtonSolver):
     def finalize(self, X, y, sample_weight):
         xp, _ = get_namespace(X)
         if self.is_multinomial_no_penalty:
-            # Our convention is usually the symmetric parametrization where
-            # sum(coef[classes, features], axis=0) = 0.
-            # We convert now to this convention. Note that it does not change
-            # the predicted probabilities.
+            # Reshape to (n_dof, n_classes) to center each coordinate across
+            # classes, then return to the flat layout. This preserves probabilities.
             n_classes = self.linear_loss.base_loss.n_classes
             coef = xp.reshape(self.coef, (-1, n_classes))
             self.coef = _ravel(coef - xp.mean(coef, axis=1, keepdims=True), xp=xp)
