@@ -48,9 +48,9 @@ def _solve_newton_system(hessian, gradient, xp):
 
     # Solve for the Newton step and the inverse of the Hessian in a
     # single factorization. The reciprocal condition number
-    # 1 / (||H||_1 ||H^-1||_1) depends only on the Hessian, not on
-    # the gradient, mirroring the check done by SciPy's LAPACK-based
-    # solver on NumPy inputs.
+    # 1 / (||H||_1 ||H^-1||_1) depends only on the Hessian.
+    # For NumPy inputs, SciPy's LAPACK-based solver estimates the inverse norm
+    # without forming the inverse.
     n_params = hessian.shape[0]
     identity = xp.eye(n_params, dtype=hessian.dtype, device=array_device(hessian))
     solution = _solve_spd(
@@ -391,8 +391,7 @@ class NewtonSolver(ABC):
         ls_converged = False
         sigma = 0.00048828125  # 1/2**11, also called c1
         xp, _ = get_namespace(X)
-        # Use the input dtype's precision; on Array API backends the loss may
-        # be a Python float instead of a NumPy scalar.
+        # Scale the line-search roundoff checks with the input dtype's precision.
         eps = 16 * xp.finfo(X.dtype).eps
         alpha = 1  # initial step size, Newton methods should always try 1 first.
 
@@ -742,10 +741,10 @@ class NewtonCholeskySolver(NewtonSolver):
         self.is_multinomial_no_penalty = (
             self.linear_loss.base_loss.is_multiclass and self.l2_reg_strength == 0
         )
-        # For unregularized multinomial models, shift all classes so the last
-        # class has zero coefficients, without changing predicted probabilities.
-        # With regularization, only the unpenalized intercept can be shifted.
-        # Both backends use this convention before their first Newton step.
+        # Use the last class as the reference for unpenalized multinomial
+        # coordinates. Subtract its coefficients from every class to set its
+        # unpenalized coordinates to zero while preserving probabilities.
+        # With L2 regularization, this applies only to the fitted intercept.
         xp, _ = get_namespace(X)
         if not _is_numpy_namespace(xp):
             if self.is_multinomial_no_penalty:
@@ -758,8 +757,8 @@ class NewtonCholeskySolver(NewtonSolver):
             return
 
         if self.linear_loss.base_loss.is_multiclass:
-            # Easier with ravelled arrays, e.g., for scipy.linalg.solve.
-            # As with LinearModelLoss, we always are contiguous in n_classes.
+            # Pack the class coefficients for each feature next to one another
+            # to match the ordering used by LinearModelLoss.
             self.coef = self.coef.ravel(order="F")
             n_classes = self.linear_loss.base_loss.n_classes
         # Note that the computation of gradient in LinearModelLoss follows the shape of
