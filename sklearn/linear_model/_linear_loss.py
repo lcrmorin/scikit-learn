@@ -871,11 +871,16 @@ class LinearModelLoss:
             return grad, None, True
 
         hess_pointwise = xp.abs(hess_pointwise)
-        hess = sandwich_dot(X, hess_pointwise)
+        if self.fit_intercept:
+            WX = hess_pointwise[:, None] * X
+            hess = X.T @ WX
+            cross = xp.sum(WX, axis=0)
+            del WX
+        else:
+            hess = sandwich_dot(X, hess_pointwise)
         if l2_reg_strength > 0:
             _add_to_diagonal(hess, l2_reg_strength, xp)
         if self.fit_intercept:
-            cross = X.T @ hess_pointwise
             last_row = xp.concat((cross, xp.reshape(xp.sum(hess_pointwise), (1,))))
             hess = xp.concat(
                 (xp.concat((hess, cross[:, None]), axis=1), last_row[None, :]),
