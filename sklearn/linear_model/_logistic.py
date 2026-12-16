@@ -507,7 +507,8 @@ def _logistic_regression_path(
             # liblinear requires target values -1, +1, always float64
             y = xp.astype(2 * y - 1, xp.float64)
     else:
-        if coef_as_xp:
+        # Preserve the Fortran-order allocation for NumPy Newton-Cholesky.
+        if coef_as_xp and (solver != "newton-cholesky" or not _is_numpy_namespace(xp)):
             w0 = xp.zeros(
                 (size(classes), n_features + int(fit_intercept)),
                 dtype=X.dtype,
@@ -613,7 +614,7 @@ def _logistic_regression_path(
             # scipy.optimize.minimize and newton-cg accept only ravelled parameters,
             # i.e. 1d-arrays. LinearModelLoss expects classes to be contiguous and
             # reconstructs the 2d-array via w0.reshape((n_classes, -1), order="F").
-            # As w0 is F-contiguous, ravel(order="F") also avoids a copy.
+            # ravel(order="F") can reuse the buffer when w0 is F-contiguous.
             if _is_numpy_namespace(xp) or not coef_as_xp:
                 w0 = w0.ravel(order="F")
             else:
