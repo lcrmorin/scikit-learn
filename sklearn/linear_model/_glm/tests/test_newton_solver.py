@@ -74,15 +74,16 @@ def test_solve_newton_system(array_namespace, device, dtype_name, ill_conditione
         dtype = getattr(xp, dtype_name or "float64")
         small = xp.finfo(dtype).eps / 4 if ill_conditioned else 0.5
         hessian = xp.asarray([[1, 0], [0, small]], dtype=dtype, device=device)
-        # The gradient has no component along the poorly conditioned direction.
-        gradient = xp.asarray([1, 0], dtype=dtype, device=device)
         if ill_conditioned:
+            # The gradient has no component along the poorly conditioned direction.
+            gradient = xp.asarray([1, 0], dtype=dtype, device=device)
             with pytest.raises((linalg.LinAlgWarning, _SingularMatrixError)):
                 _solve_newton_system(hessian, gradient, xp)
         else:
+            gradient = xp.asarray([1, 1], dtype=dtype, device=device)
             step = _solve_newton_system(hessian, gradient, xp)
             assert step.dtype == gradient.dtype
-            assert_allclose(_convert_to_numpy(hessian @ step, xp), [-1, 0])
+            assert_allclose(_convert_to_numpy(step, xp), [-1, -2])
 
 
 def test_newton_cholesky_array_api_zero_curvature():
@@ -105,7 +106,47 @@ def test_newton_cholesky_array_api_zero_curvature():
         solver.update_gradient_hessian(X, y, sample_weight=None)
 
     assert solver.hessian_warning
+    assert solver.hessian is None
     assert_allclose(_convert_to_numpy(solver.gradient, xp), [-2.5, -1.5])
+
+
+@pytest.mark.parametrize(
+    "array_namespace, device_name", [("numpy", None), ("array_api_strict", "device1")]
+)
+@pytest.mark.parametrize("dtype_name", ["float32", "float64"])
+@pytest.mark.parametrize("fit_intercept", [False, True])
+def test_newton_cholesky_multinomial_step_padding(
+    array_namespace, device_name, dtype_name, fit_intercept
+):
+    """Pad the unregularized step in the last class without changing its dtype."""
+    xp, device = _array_api_for_tests(array_namespace, device_name, dtype_name)
+    dtype = getattr(xp, dtype_name)
+    X = xp.asarray(
+        [[-1, -1], [-1, 1], [1, -1], [1, 1], [0.2, 0.3], [0, -1]],
+        dtype=dtype,
+        device=device,
+    )
+    y = xp.asarray([0, 1, 2, 0, 1, 0], dtype=dtype, device=device)
+    n_classes = 3
+    if array_namespace == "numpy":
+        base_loss = HalfMultinomialLoss(n_classes=n_classes)
+    else:
+        base_loss = HalfMultinomialLossArrayAPI(
+            n_classes=n_classes, xp=xp, device=device
+        )
+    loss = LinearModelLoss(base_loss=base_loss, fit_intercept=fit_intercept)
+
+    with config_context(array_api_dispatch=True):
+        coef = loss.init_zero_coef(X, dtype=dtype)
+        solver = NewtonCholeskySolver(coef=coef, linear_loss=loss)
+        solver.iteration = 1
+        solver.setup(X, y, sample_weight=None)
+        solver.update_gradient_hessian(X, y, sample_weight=None)
+        solver.inner_solve(X, y, sample_weight=None)
+
+    assert solver.coef_newton.dtype == dtype
+    step = _convert_to_numpy(solver.coef_newton, xp)
+    assert_array_equal(step.reshape(X.shape[1] + fit_intercept, n_classes)[:, -1], 0)
 
 
 def test_min_norm_subgradient_raises():
