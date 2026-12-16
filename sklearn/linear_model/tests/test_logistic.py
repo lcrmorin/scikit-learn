@@ -3444,33 +3444,40 @@ def test_newton_cholesky_array_api_singular(
 def test_newton_cholesky_array_api_near_singular_warning(
     array_namespace, device_name, dtype_name
 ):
-    """Investigate warning parity separately from prediction accuracy."""
+    """Compare ill-conditioning warnings on the same input."""
     xp, device = _array_api_for_tests(array_namespace, device_name, dtype_name)
     rng = np.random.default_rng(42)
     X = rng.normal(size=(240, 4))
     perturbation = rng.normal(size=len(X))
     y = (X[:, 0] + rng.normal(size=len(X)) > 0).astype(int)
     X = np.column_stack((X, 1e-4 * X[:, 0] + 1e-9 * perturbation)).astype(dtype_name)
-    with (
-        config_context(array_api_dispatch=True),
-        warnings.catch_warnings(record=True) as caught,
-    ):
-        warnings.simplefilter("always", LinAlgWarning)
-        fitted = LogisticRegression(
-            solver="newton-cholesky",
-            alpha=0,
-            tol=1e-6 if dtype_name == "float32" else 1e-8,
-        ).fit(xp.asarray(X, device=device), xp.asarray(y, device=device))
-        probabilities = fitted.predict_proba(xp.asarray(X, device=device))
+    tol = 1e-6 if dtype_name == "float32" else 1e-8
+
+    def fit_and_check_warning(X, y):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", LinAlgWarning)
+            fitted = LogisticRegression(solver="newton-cholesky", alpha=0, tol=tol).fit(
+                X, y
+            )
+        warned = any(
+            issubclass(w.category, LinAlgWarning)
+            and "singular or very ill-conditioned" in str(w.message)
+            for w in caught
+        )
+        return fitted, warned
+
+    with config_context(array_api_dispatch=False):
+        _, numpy_warned = fit_and_check_warning(X, y)
+    X_input, y_input = xp.asarray(X, device=device), xp.asarray(y, device=device)
+    with config_context(array_api_dispatch=True):
+        fitted, warned = fit_and_check_warning(X_input, y_input)
+        probabilities = fitted.predict_proba(X_input)
     assert bool(xp.all(xp.isfinite(probabilities)))
-    warned = any(
-        issubclass(w.category, LinAlgWarning)
-        and "singular or very ill-conditioned" in str(w.message)
-        for w in caught
-    )
-    # Missing warnings do not establish inaccurate predictions. Keep this
-    # investigation distinct while warning expectations are discussed.
-    if not warned and (array_namespace, device_name, dtype_name) in {
+    # The guards can differ. Check for a warning when the NumPy reference warns
+    # on this fixture, while allowing the Array API guard to warn on its own.
+    if not numpy_warned or warned:
+        return
+    if (array_namespace, device_name, dtype_name) in {
         ("array_api_strict", "CPU_DEVICE", "float64"),
         # Reproduced without a warning on Linux/OpenBLAS; Mac/Accelerate warns.
         ("array_api_strict", "device1", "float32"),
@@ -3480,8 +3487,8 @@ def test_newton_cholesky_array_api_near_singular_warning(
         ("dpnp", "cpu", "float64"),
         ("dpnp", "cpu", "float32"),
     }:
-        pytest.xfail("Reproduced absence of SciPy's ill-conditioning warning.")
-    assert warned, "No ill-conditioning warning; discuss this backend's behavior"
+        pytest.xfail("Only NumPy warned about ill-conditioning on this input.")
+    pytest.fail("Only NumPy warned about ill-conditioning on this input.")
 
 
 def _check_newton_cholesky_fallback(X, y, array_namespace, device_name, dtype_name):
