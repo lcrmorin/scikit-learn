@@ -1,0 +1,46 @@
+name: Newton-Cholesky fork CI
+
+on:
+  push:
+    branches: [ci/pr35535-review-stack]
+
+permissions:
+  contents: read
+
+jobs:
+  array-api:
+    name: Newton-Cholesky on NumPy and PyTorch CPU
+    if: github.repository == 'lcrmorin/scikit-learn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SCIPY_ARRAY_API: '1'
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      SKLEARN_SKIP_NETWORK_TESTS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build scikit-learn and install test dependencies
+        run: |
+          git rev-parse HEAD
+          python -m pip install 'pip>=26.2.2'
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install . pytest pytest-xdist array-api-strict
+          mkdir -p "$RUNNER_TEMP/sklearn-tests"
+          cp pyproject.toml "$RUNNER_TEMP/sklearn-tests/"
+      - name: Run Newton-Cholesky and Array API tests
+        working-directory: ${{ runner.temp }}/sklearn-tests
+        run: |
+          python -c 'import numpy, scipy, sklearn, torch; print(numpy.__version__, scipy.__version__, torch.__version__, sklearn.__file__); assert torch.ones(1).device.type == "cpu"'
+          python -m pytest -q -ra --pyargs sklearn.linear_model._glm.tests.test_newton_solver
+          python -m pytest -q -ra --pyargs \
+            sklearn.linear_model.tests.test_linear_loss sklearn.linear_model.tests.test_logistic \
+            -k 'gradient_hessian_array_api or newton_cholesky or (logistic_regression_array_api_compliance and newton-cholesky)'
+          python -m pytest -q -ra --pyargs sklearn.tests.test_common \
+            -k 'LogisticRegression and not LogisticRegressionCV and newton-cholesky and check_array_api_input'
