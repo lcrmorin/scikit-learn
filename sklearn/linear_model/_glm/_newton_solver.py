@@ -344,7 +344,9 @@ class NewtonSolver(ABC):
         xp, _, device = get_namespace_and_device(X)
         # SciPy's optimizer expects one-dimensional NumPy coefficients and gradients.
         # The loss evaluates on the original device and returns a NumPy gradient.
-        self.coef = move_to(self.coef, xp=np, device="cpu").ravel(order="F")
+        self.coef = move_to(self.coef, xp=np, device="cpu")
+        if self.coef.ndim > 1:
+            self.coef = self.coef.ravel(order="F")
         max_iter = self.max_iter - self.iteration
         opt_res = scipy.optimize.minimize(
             self.linear_loss.loss_gradient,
