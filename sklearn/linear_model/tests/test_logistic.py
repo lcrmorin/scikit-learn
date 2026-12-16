@@ -2933,6 +2933,29 @@ def test_logistic_regression_array_api_compliance(
         assert_array_equal(prediction_xp, prediction_np)
 
 
+@pytest.mark.parametrize("solver", ["lbfgs", "newton-cholesky"])
+def test_logistic_regression_array_api_mixed_sample_weight(solver):
+    """Check that host and device weights give the same Array API predictions."""
+    xp, device = _array_api_for_tests("array_api_strict", "device1", "float32")
+    X = xp.asarray(iris.data, dtype=xp.float32, device=device)
+    y = xp.asarray(iris.target, device=device)
+    sample_weight = np.linspace(0.5, 2.0, X.shape[0], dtype=np.float32)
+    sample_weight_xp = xp.asarray(sample_weight, device=device)
+    model = LogisticRegression(solver=solver, alpha=1e2)
+
+    with config_context(array_api_dispatch=True):
+        fitted = clone(model).fit(X, y, sample_weight=sample_weight)
+        reference = model.fit(X, y, sample_weight=sample_weight_xp)
+        probabilities = fitted.predict_proba(X)
+        expected = reference.predict_proba(X)
+
+        assert array_device(probabilities) == device
+        assert_allclose(
+            move_to(probabilities, xp=np, device="cpu"),
+            move_to(expected, xp=np, device="cpu"),
+        )
+
+
 @pytest.mark.parametrize("solver", ["lbfgs", "newton-cg"])
 @pytest.mark.parametrize("refit", [True, False])
 @pytest.mark.parametrize("binary", [False, True])
