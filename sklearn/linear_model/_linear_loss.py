@@ -66,8 +66,10 @@ class LinearModelLoss:
                + 1/2 * l2_reg_strength * ||coef||_2^2
                + l1_reg_strength * ||coef||_1
 
-    with sample weights s_i=1 if sample_weight=None and s_sum=sum_i s_i.
-    Note that the L1 penalty is not taken into account for gradient and hessian.
+    The base loss applies the sample weights s_i to the pointwise losses and
+    derivatives, with s_i=1 if sample_weight=None and s_sum=sum_i s_i.
+    The regularization terms use the supplied strengths and act directly on the
+    feature coefficients. The L1 penalty is not included in the gradient or Hessian.
 
     Gradient and hessian, for simplicity without intercept, are::
 
@@ -586,16 +588,18 @@ class LinearModelLoss:
 
         Returns
         -------
-        gradient : ndarray of shape coef.shape
+        gradient : array of shape coef.shape
              The gradient of the loss.
 
         hessian : array of shape (n_dof, n_dof) or \
             (n_classes * n_dof, n_classes * n_dof), or None
-            Hessian matrix. For non-NumPy inputs, None is returned if
-            hessian_warning is True.
+            Hessian matrix. When hessian_warning is True, the Hessian is left
+            uncomputed. For non-NumPy inputs, None is returned in that case.
 
         hessian_warning : bool
-            True if pointwise hessian has more than 25% of its elements non-positive.
+            True for single-output losses if the share of nonpositive pointwise
+            curvatures exceeds 25%. When sample weights are supplied, they are
+            used to compute this share.
         """
         (n_samples, n_features), n_classes = X.shape, self.base_loss.n_classes
         n_dof = n_features + int(self.fit_intercept)
