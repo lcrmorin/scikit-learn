@@ -515,3 +515,7 @@ jobs:
         with:
           jobs: ${{ toJSON(needs) }}
           allowed-skips: free-threaded,scipy-dev
+
+  fork-newton-cholesky:
+    if: github.repository == 'lcrmorin/scikit-learn' && github.ref == 'refs/heads/ci/pr35535-review-stack'
+    uses: ./.github/workflows/newton-cholesky-review-ci.yml

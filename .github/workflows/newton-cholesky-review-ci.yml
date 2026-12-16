@@ -1,8 +1,7 @@
 name: Newton-Cholesky fork CI
 
 on:
-  push:
-    branches: [ci/pr35535-review-stack]
+  workflow_call:
 
 permissions:
   contents: read
