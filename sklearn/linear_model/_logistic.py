@@ -611,11 +611,10 @@ def _logistic_regression_path(
             "newton-cg",
             "newton-cholesky",
         ):
-            # scipy.optimize.minimize and newton-cg accept only ravelled parameters,
-            # i.e. 1d-arrays. LinearModelLoss expects classes to be contiguous and
-            # reconstructs the 2d-array via w0.reshape((n_classes, -1), order="F").
-            # ravel(order="F") can reuse the buffer when w0 is F-contiguous.
+            # Pack the multinomial coefficients into the flat representation
+            # used by LinearModelLoss, with classes grouped within each feature.
             if _is_numpy_namespace(xp) or not coef_as_xp:
+                # Fortran-order ravel reuses an F-contiguous buffer.
                 w0 = w0.ravel(order="F")
             else:
                 w0 = _ravel(w0.T, xp=xp)

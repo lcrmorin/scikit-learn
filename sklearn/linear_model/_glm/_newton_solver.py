@@ -39,18 +39,17 @@ from sklearn.utils.optimize import _check_optimize_result
 
 def _solve_newton_system(hessian, gradient, xp):
     """Solve the Newton system, rejecting singular or ill-conditioned Hessians."""
+    # Check conditioning using the reciprocal 1-norm condition number of H,
+    # 1 / (||H||_1 ||H^-1||_1).
     if _is_numpy_namespace(xp):
+        # LAPACK estimates the inverse norm without forming the inverse.
         with warnings.catch_warnings():
             warnings.simplefilter("error", scipy.linalg.LinAlgWarning)
             return scipy.linalg.solve(
                 hessian, -gradient, check_finite=False, assume_a="sym"
             )
 
-    # Solve for the Newton step and the inverse of the Hessian in a
-    # single factorization. The reciprocal condition number
-    # 1 / (||H||_1 ||H^-1||_1) depends only on the Hessian.
-    # For NumPy inputs, SciPy's LAPACK-based solver estimates the inverse norm
-    # without forming the inverse.
+    # Solve for the Newton step and the Hessian inverse in a single factorization.
     n_params = hessian.shape[0]
     solution = _solve_spd(
         hessian,
@@ -206,11 +205,10 @@ class NewtonSolver(ABC):
 
     Parameters
     ----------
-    coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+    coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
         Initial coefficients of a linear model.
-        If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-        i.e. one reconstructs the 2d-array via
-        coef.reshape((n_classes, -1), order="F").
+        Flat multinomial coefficients are grouped by feature, with class varying
+        fastest. The intercept coefficients, if present, come last.
 
     linear_loss : LinearModelLoss
         The loss to be minimized.
@@ -710,13 +708,11 @@ class NewtonSolver(ABC):
 
 
 class NewtonCholeskySolver(NewtonSolver):
-    """Cholesky based Newton solver.
+    """Newton solver that forms the full Hessian and solves for the step.
 
-    The inner solver for finding the Newton step
+    The inner solver solves the system directly::
 
         H @ coef_newton = -g
-
-    uses Cholesky based linear solver.
     """
 
     def __init__(
@@ -765,14 +761,10 @@ class NewtonCholeskySolver(NewtonSolver):
             return
 
         if self.linear_loss.base_loss.is_multiclass:
-            # Pack the class coefficients for each feature next to one another
-            # to match the ordering used by LinearModelLoss.
             self.coef = self.coef.ravel(order="F")
             n_classes = self.linear_loss.base_loss.n_classes
-        # Note that the computation of gradient in LinearModelLoss follows the shape of
-        # coef.
+        # Preallocate output buffers for the derivative calculations.
         self.gradient = np.empty_like(self.coef)
-        # But the hessian is always 2d.
         n = self.coef.size
         self.hessian = np.empty_like(self.coef, shape=(n, n))
         if self.is_multinomial_no_penalty:

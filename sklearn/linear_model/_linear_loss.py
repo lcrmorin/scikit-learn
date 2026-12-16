@@ -110,14 +110,10 @@ class LinearModelLoss:
         else:
             hessian.shape = (n_dof, n_dof)
 
-    Note: if coef has shape (n_classes * n_dof,), the classes are expected to be
-    contiguous, i.e. the 2d-array can be reconstructed as
-
-        coef.reshape((n_classes, -1), order="F")
-
-    The option order="F" makes coef[:, i] contiguous. This, in turn, makes the
-    coefficients without intercept, coef[:, :-1], contiguous and speeds up
-    matrix-vector computations.
+    Flat multinomial coefficients are grouped by feature, with class varying
+    fastest. The intercept coefficients, if present, come last. For a NumPy
+    array, ``coef.reshape((n_classes, -1), order="F")`` reconstructs the
+    class-by-feature matrix.
 
     Note: If the average loss per sample is wanted instead of the sum of the loss per
     sample, one can simply use a rescaled sample_weight such that
@@ -152,8 +148,10 @@ class LinearModelLoss:
 
         Returns
         -------
-        coef : ndarray of shape (n_dof,) or (n_classes, n_dof)
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
             Coefficients of a linear model.
+            Multinomial coefficients are a matrix with NumPy and a flat vector
+            with other Array API namespaces.
         """
         n_features = X.shape[1]
         n_classes = self.base_loss.n_classes
@@ -169,8 +167,7 @@ class LinearModelLoss:
             if _is_numpy_namespace(xp):
                 coef = np.zeros(shape=(n_classes, n_dof), dtype=dtype, order="F")
             else:
-                # Needs to be F-contiguous which only numpy provides. We init a
-                # ravelled array instead.
+                # Allocate the flat multinomial representation directly.
                 coef = xp.zeros(shape=(n_classes * n_dof), dtype=dtype, device=device)
         else:
             coef = xp.zeros(shape=n_dof, dtype=dtype, device=device)
@@ -181,11 +178,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
 
         Returns
         -------
@@ -224,11 +219,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
             Training data.
 
@@ -288,11 +281,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
             Training data.
         y : contiguous array of shape (n_samples,)
@@ -352,11 +343,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
             Training data.
         y : contiguous array of shape (n_samples,)
@@ -468,11 +457,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
             Training data.
         y : contiguous array of shape (n_samples,)
@@ -551,11 +538,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
             Training data.
         y : contiguous array of shape (n_samples,)
@@ -941,11 +926,9 @@ class LinearModelLoss:
 
         Parameters
         ----------
-        coef : ndarray of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
-            Coefficients of a linear model.
-            If shape (n_classes * n_dof,), the classes of one feature are contiguous,
-            i.e. one reconstructs the 2d-array via
-            coef.reshape((n_classes, -1), order="F").
+        coef : array of shape (n_dof,), (n_classes, n_dof) or (n_classes * n_dof,)
+            Coefficients of a linear model. Flat multinomial coefficients group
+            the classes of each feature or intercept.
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
             Training data.
         y : contiguous array of shape (n_samples,)
