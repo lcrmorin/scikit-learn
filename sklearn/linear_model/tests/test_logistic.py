@@ -3422,7 +3422,7 @@ def test_intercept_scaling_deprecated(est, intercept_scaling):
 )
 @pytest.mark.parametrize("n_classes", [2, 3])
 def test_newton_cholesky_array_api_singular(
-    array_namespace, device_name, dtype_name, n_classes
+    array_namespace, device_name, dtype_name, n_classes, global_random_seed
 ):
     """Check that an exactly singular Hessian triggers the L-BFGS fallback."""
     X, y = make_classification(
@@ -3431,7 +3431,7 @@ def test_newton_cholesky_array_api_singular(
         n_informative=3,
         n_redundant=0,
         n_classes=n_classes,
-        random_state=42,
+        random_state=global_random_seed,
     )
     X = np.column_stack((X, X[:, 0], np.zeros(len(y))))
     _check_newton_cholesky_fallback(X, y, array_namespace, device_name, dtype_name)
@@ -3493,22 +3493,24 @@ def _check_newton_cholesky_fallback(X, y, array_namespace, device_name, dtype_na
         reference = LogisticRegression(solver="lbfgs", alpha=0, tol=tol).fit(X, y)
         expected = reference.predict_proba(X)
     with config_context(array_api_dispatch=True):
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", LinAlgWarning)
+        with (
+            pytest.warns(
+                LinAlgWarning,
+                match=(
+                    r"singular or very ill-conditioned Hessian matrix.*"
+                    r"resort to lbfgs"
+                ),
+            ),
+            warnings.catch_warnings(action="error", category=ConvergenceWarning),
+        ):
             fitted = LogisticRegression(solver="newton-cholesky", alpha=0, tol=tol).fit(
                 X_input, y_input
             )
         probabilities = fitted.predict_proba(X_input)
+        assert array_device(probabilities) == array_device(X_input)
 
     assert type(probabilities) is type(X_input)
-    assert array_device(probabilities) == array_device(X_input)
     assert bool(xp.all(xp.isfinite(probabilities)))
-    warned = any(
-        issubclass(w.category, LinAlgWarning)
-        and "singular or very ill-conditioned" in str(w.message)
-        for w in caught
-    )
-    assert warned, "Expected the ill-conditioned Hessian fallback warning"
     # The fallback uses L-BFGS: allow the same float32 prediction tolerance
     # as its Array API compliance test, rather than comparing coefficients
     # that are not identifiable for this singular design.
