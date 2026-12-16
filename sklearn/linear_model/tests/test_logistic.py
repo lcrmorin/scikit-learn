@@ -3422,7 +3422,7 @@ def test_intercept_scaling_deprecated(est, intercept_scaling):
 )
 @pytest.mark.parametrize("n_classes", [2, 3])
 def test_newton_cholesky_array_api_singular(
-    array_namespace, device_name, dtype_name, n_classes
+    array_namespace, device_name, dtype_name, n_classes, global_random_seed
 ):
     """Check fallback when a zero feature makes the Hessian singular."""
     X, y = make_classification(
@@ -3431,7 +3431,7 @@ def test_newton_cholesky_array_api_singular(
         n_informative=3,
         n_redundant=0,
         n_classes=n_classes,
-        random_state=42,
+        random_state=global_random_seed,
     )
     X = np.column_stack((X, np.zeros(len(y))))
     _check_newton_cholesky_fallback(X, y, array_namespace, device_name, dtype_name)
