@@ -3527,7 +3527,9 @@ def _check_newton_cholesky_fallback(X, y, array_namespace, device_name, dtype_na
         combination
         for combination in yield_namespace_device_dtype_combinations()
         if combination[2] == "float32"
-    ],
+    ]
+    # The shared CuPy case uses the default dtype.
+    + [("cupy", None, "float32")],
 )
 def test_newton_cholesky_array_api_unreliable_step(
     array_namespace, device_name, dtype_name
