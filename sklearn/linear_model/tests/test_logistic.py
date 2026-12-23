@@ -3076,6 +3076,70 @@ def test_logistic_regression_cv_array_api_compliance(
         assert_allclose(score_xp, score_np, rtol=rtol, atol=atol)
 
 
+# TODO(1.14): remove C cases with its deprecation period.
+@pytest.mark.filterwarnings("ignore:.*'C.*?' was deprecated.*:FutureWarning")
+@pytest.mark.parametrize("solver", ["lbfgs", "newton-cg", "newton-cholesky"])
+@pytest.mark.parametrize("parameter", ["alpha", "C"])
+@pytest.mark.parametrize("scalar_type", [np.float32, np.float64])
+@pytest.mark.parametrize("dtype_name", ["float32", "float64"])
+def test_logistic_regression_array_api_regularization_scalar(
+    solver, parameter, scalar_type, dtype_name
+):
+    """NumPy regularization scalars preserve the input dtype and public parameter."""
+    xp, device = _array_api_for_tests("array_api_strict", "device1", dtype_name)
+    X = xp.asarray(scale(iris.data).astype(dtype_name), device=device)
+    y = xp.asarray(iris.target, device=device)
+    value = scalar_type(1.5)
+    params = dict(solver=solver, tol=1e-6, max_iter=500)
+    with config_context(array_api_dispatch=True):
+        reference = LogisticRegression(**params, **{parameter: float(value)}).fit(X, y)
+        estimator = LogisticRegression(**params, **{parameter: value}).fit(X, y)
+        actual = estimator.predict_proba(X)
+        expected = reference.predict_proba(X)
+
+    assert estimator.get_params()[parameter] is value
+    assert actual.dtype == X.dtype
+    assert actual.device == device
+    assert_allclose(
+        move_to(actual, xp=np, device="cpu"),
+        move_to(expected, xp=np, device="cpu"),
+        rtol=1e-6,
+        atol=1e-7,
+    )
+
+
+@pytest.mark.parametrize("solver", ["lbfgs", "newton-cg", "newton-cholesky"])
+@pytest.mark.parametrize("parameter", ["alphas", "Cs"])
+@pytest.mark.parametrize("scalar_type", [np.float32, np.float64])
+@pytest.mark.parametrize("dtype_name", ["float32", "float64"])
+def test_logistic_regression_path_array_api_regularization_grid(
+    solver, parameter, scalar_type, dtype_name
+):
+    """NumPy tuning grids behave like equal-valued Python float sequences."""
+    xp, device = _array_api_for_tests("array_api_strict", "device1", dtype_name)
+    X = xp.asarray(scale(iris.data).astype(dtype_name), device=device)
+    y = xp.asarray(iris.target, device=device)
+    grid = np.array([0.5, 1.5], dtype=scalar_type)
+    params = dict(solver=solver, tol=1e-6, max_iter=500)
+    with config_context(array_api_dispatch=True):
+        expected = _logistic_regression_path(
+            X, y, classes=np.unique(iris.target), **params, **{parameter: grid.tolist()}
+        )
+        actual = _logistic_regression_path(
+            X, y, classes=np.unique(iris.target), **params, **{parameter: grid}
+        )
+
+    assert actual[0].dtype == X.dtype
+    assert actual[0].device == device
+    assert_allclose(
+        move_to(actual[0], xp=np, device="cpu"),
+        move_to(expected[0], xp=np, device="cpu"),
+        rtol=1e-6,
+        atol=1e-7,
+    )
+    assert_array_equal(grid, np.array([0.5, 1.5], dtype=scalar_type))
+
+
 # TODO(1.11): remove when default of scoring has changed
 def test_lr_scoring_warns():
     """Check that scoring raises a warning."""

@@ -634,8 +634,12 @@ def _logistic_regression_path(
     )
     for i, (alpha, C) in enumerate(zip(alphas, Cs)):
         if use_alpha:
+            if not _is_numpy_namespace(xp):
+                alpha = float(alpha)
             l2_reg_strength = alpha / sw_sum
         else:
+            if not _is_numpy_namespace(xp):
+                C = float(C)
             l2_reg_strength = 1.0 / (C * sw_sum)
 
         if solver == "lbfgs":
