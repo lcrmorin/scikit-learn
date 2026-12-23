@@ -24,6 +24,7 @@ from sklearn.datasets import make_low_rank_matrix
 from sklearn.linear_model._linear_loss import (
     LinearModelLoss,
     Multinomial_LDL_Decomposition,
+    _sandwich_dot_blocked,
     sandwich_dot,
 )
 from sklearn.utils._array_api import (
@@ -133,6 +134,18 @@ def test_sandwich_dot_array_api(
         result_np = _convert_to_numpy(result, xp=xp)
     rtol = 1e-4 if dtype_name == "float32" else 1e-12
     assert_allclose(result_np, expected, rtol=rtol, atol=rtol)
+
+
+def test_sandwich_dot_blocked_partial_block():
+    # An out-of-bounds stop on the last block raises on strict Array API arrays.
+    xp, _ = _array_api_for_tests("array_api_strict")
+    X = np.arange(10, dtype=np.float32).reshape(5, 2)
+    W = np.array([1, 2, -1, 1, 3], dtype=np.float32)
+    gram, cross = _sandwich_dot_blocked(
+        xp.asarray(X), xp.asarray(W), 2, xp, return_cross_term=True
+    )
+    assert_allclose(_convert_to_numpy(gram, xp=xp), sandwich_dot(X, W))
+    assert_allclose(_convert_to_numpy(cross, xp=xp), X.T @ W)
 
 
 @pytest.mark.parametrize("base_loss", LOSSES)
