@@ -1,0 +1,107 @@
+{
+  "base": "d70923dbea4f0d0b79a73e42b163a2ab15e04ef8",
+  "core_tip": "3cd6a7e5225d322f0015118903f2e4819e9cf62a",
+  "full_package_tip": "36ed32618cbe085c8ca73ded981baa444b98d9c7",
+  "commits": [
+    {
+      "id": "01",
+      "sha": "20dfb53ba0ecbc1551b4417e1725254f88c9b194",
+      "title": "DOC4 [01] Clarify the input precision used in line search"
+    },
+    {
+      "id": "02",
+      "sha": "dc269e5345484da65385be61e66d700ede66e0d9",
+      "title": "DOC4 [02] Clarify full-size derivative and NumPy buffers"
+    },
+    {
+      "id": "03",
+      "sha": "a1a34f5bcf57271d669db4ce9dfac957d4c98ffd",
+      "title": "DOC4 [03] Clarify multinomial axes and reduction views"
+    },
+    {
+      "id": "04",
+      "sha": "78f85ea577619d33c0b38912b0bd86831a07bf68",
+      "title": "DOC4 [04] Distinguish the inverse norm estimate from the full inverse"
+    },
+    {
+      "id": "05",
+      "sha": "88f1d61661f8336939b783077a39a731fe21c563",
+      "title": "DOC4 [05] Describe the gradient as a backend array"
+    },
+    {
+      "id": "06",
+      "sha": "959b4cb2e90d946f2faa2d06119d0b799f84e8eb",
+      "title": "DOC4 [06] Clarify the compliance convergence assertion"
+    },
+    {
+      "id": "08",
+      "sha": "5cd25a828a27350efd89acd0c1868e0a75e7ae27",
+      "title": "FIX3 [08] Align private Newton-Cholesky coefficient packing and fallback"
+    },
+    {
+      "id": "10",
+      "sha": "4d8c2e1d05c92a6daca21129f1f85a8fbfbf2c70",
+      "title": "FIX3 [10] Normalize signed Array API Hessian curvature"
+    },
+    {
+      "id": "07",
+      "sha": "0724bfdd6afe1ba2d46ae3ba1f8bfa8a64434b17",
+      "title": "PERF3 [07] Restore pre-PR Fortran-order NumPy Newton-Cholesky initialization"
+    },
+    {
+      "id": "09",
+      "sha": "42103a772d8b1547283870743fec5ade867632da",
+      "title": "PERF3 [09] Skip device lookup for NumPy Hessians"
+    },
+    {
+      "id": "16",
+      "sha": "e2c25795fa3b33ac35d7c3ff44856eb692d3509d",
+      "title": "PERF3 [16] Release temporary Newton solve buffers sooner"
+    },
+    {
+      "id": "12",
+      "sha": "954ceca30207c6651e1cb9af4a5b22bbc9925b85",
+      "title": "TST3 [12] Check Array API logistic fits with host sample weights"
+    },
+    {
+      "id": "13",
+      "sha": "6a90f5e6ce25910ce16e585d8934438f466f25c6",
+      "title": "TST3 [13] Check Newton step padding and zero-curvature handling"
+    },
+    {
+      "id": "14",
+      "sha": "61d34338ac46f8e5b064d5916a372481b6bbc6b9",
+      "title": "TST3 [14] Cover the missing CuPy float32 combination in the Newton regression"
+    },
+    {
+      "id": "15",
+      "sha": "3cd6a7e5225d322f0015118903f2e4819e9cf62a",
+      "title": "TST3 [15] Use the shared seed for derivative parity"
+    },
+    {
+      "id": "17",
+      "sha": "5ea7baa300035170e39938bfa1befd81f2cd6e80",
+      "title": "FIX3 [17] Normalize logistic regularization scalars before backend arithmetic"
+    },
+    {
+      "id": "18",
+      "sha": "2bdc77667393129d5fe11dedc09c21544f34b5f0",
+      "title": "TST3 [18] Isolate zero and duplicate feature fallback in Newton-Cholesky"
+    },
+    {
+      "id": "19",
+      "sha": "ad5ed433f1fa99451517406a9f63e6dec450ddc4",
+      "title": "TST3 [19] Vary the zero-feature fallback seed for discussion"
+    },
+    {
+      "id": "11",
+      "sha": "466dc3faa1bec9af7c58e2c3eaec7490d0f53f03",
+      "title": "PERF2 [11] Reduce Array API multinomial Hessian allocations"
+    },
+    {
+      "id": "20",
+      "sha": "36ed32618cbe085c8ca73ded981baa444b98d9c7",
+      "title": "PERF1 [20] Block binary Array API Hessians with a 2 MiB target"
+    }
+  ]
+}
