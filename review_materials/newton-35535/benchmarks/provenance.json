@@ -1,0 +1,10 @@
+{
+  "base": "d70923dbea4f0d0b79a73e42b163a2ab15e04ef8",
+  "original_proposal": "a637a17ae8fd7c4085d1ef5e4dd02210a7dc2460",
+  "adaptation": "Restore pre-original-12 unblocked sandwich_dot and intercept X.T @ hess_pointwise. All other saved patches retained. Active checkout left unchanged.",
+  "compiled_extension_count": 68,
+  "source_file_sha256_at_benchmark": "451074bc25d1cc21a36a40c822d4466aadd9f7dd90f226d4e965c3f388bbf5a7",
+  "current_source_file_sha256": "a21ae31f8bd2c2e8b6e06a002120ae883f82824ca527d86fe7174d17f30e5cf5",
+  "post_benchmark_change": "User selected 2 MiB default on 2026-12-23; only the byte-target constant changed. Existing measurements explicitly include this size.",
+  "publication_note": "Historical isolated benchmark, not timings of the assembled review branch. Reconstruct from the original_proposal ref plus standalone-blocking-adaptation.patch; set the target to 4 MiB to reproduce source_file_sha256_at_benchmark. Explicit benchmark variants include 2 MiB."
+}

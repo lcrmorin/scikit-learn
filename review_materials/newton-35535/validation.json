@@ -1,0 +1,97 @@
+{
+  "date": "2026-12-23",
+  "core_ref": "3cd6a7e5225d322f0015118903f2e4819e9cf62a",
+  "assembled_ref": "36ed32618cbe085c8ca73ded981baa444b98d9c7",
+  "baseline_ref": "d70923dbea4f0d0b79a73e42b163a2ab15e04ef8",
+  "environment": {
+    "hardware": "Apple M2, 8 GiB",
+    "os": "macOS 26.5.2",
+    "python": "3.12.2",
+    "numpy": "2.5.2",
+    "scipy": "1.18.0",
+    "pytorch": "2.15.0",
+    "cpu_threads": 1
+  },
+  "results": {
+    "core": {
+      "tests": 3585,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1001,
+      "passed": 2584,
+      "seconds": 65.867,
+      "failing_cases": []
+    },
+    "assembled": {
+      "tests": 3636,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1001,
+      "passed": 2635,
+      "seconds": 73.645,
+      "failing_cases": []
+    },
+    "forced_blocking": {
+      "tests": 81,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 81,
+      "seconds": 1.372,
+      "failing_cases": []
+    },
+    "standalone_lbfgs": {
+      "tests": 64,
+      "failures": 6,
+      "errors": 0,
+      "skipped": 16,
+      "passed": 42,
+      "seconds": 6.26,
+      "failing_cases": [
+        "test_logistic_regression_cv_array_api_compliance[array_api_strict-device1-float32-False-True-False-True-lbfgs]",
+        "test_logistic_regression_cv_array_api_compliance[array_api_strict-device1-float32-False-True-False-False-lbfgs]",
+        "test_logistic_regression_cv_array_api_compliance[torch-cpu-float32-False-True-False-True-lbfgs]",
+        "test_logistic_regression_cv_array_api_compliance[torch-cpu-float32-False-True-False-False-lbfgs]",
+        "test_logistic_regression_cv_array_api_compliance[torch-mps-float32-False-True-False-True-lbfgs]",
+        "test_logistic_regression_cv_array_api_compliance[torch-mps-float32-False-True-False-False-lbfgs]"
+      ]
+    }
+  },
+  "baseline_matching_failure_names": [
+    "test_logistic_regression_cv_array_api_compliance[array_api_strict-device1-float32-False-True-False-True-lbfgs]",
+    "test_logistic_regression_cv_array_api_compliance[array_api_strict-device1-float32-False-True-False-False-lbfgs]",
+    "test_logistic_regression_cv_array_api_compliance[torch-cpu-float32-False-True-False-True-lbfgs]",
+    "test_logistic_regression_cv_array_api_compliance[torch-cpu-float32-False-True-False-False-lbfgs]",
+    "test_logistic_regression_cv_array_api_compliance[torch-mps-float32-False-True-False-True-lbfgs]",
+    "test_logistic_regression_cv_array_api_compliance[torch-mps-float32-False-True-False-False-lbfgs]"
+  ],
+  "scope_exclusion": "Standalone test_logistic_regression_cv_array_api_compliance with lbfgs is a separate diagnostic, not part of the Newton gate.",
+  "equivalent_renumbered_refs": {
+    "core_ref": "8b028a4fa3c8481ca8fe6bbec317fbc06e146536",
+    "assembled_ref": "740d9cfde6e5381219be6d792903f894f3c1f82a",
+    "verification": "Every original and renumbered package commit has an identical Git tree. Tested refs above are retained as historical evidence."
+  },
+  "general_allocation_revision": {
+    "date": "2026-12-23",
+    "previous_head": "144d99cf7edefc97f6e166fe87e2f22aa5f2b985",
+    "previous_commit_09": "edc3f5f8f9d65ebda7a36f28008fea3c2d2c4196",
+    "source_sha256": "25bd81fe6741a21992c51c9095d0aec0a2af9361906f1e0cc7b467a43ff0e9a1",
+    "counts": {
+      "tests": 574,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 192,
+      "passed": 382
+    },
+    "skip_reasons": {
+      "cupy is not installed: not checking array_api input": 64,
+      "dpnp is not installed: not checking array_api input": 128
+    },
+    "selection": "(newton-cg or solvers_multiclass or multinomial_cv_iris or (warm_start and newton-cholesky)) and not cuda and not xpu and not gpu and not mps",
+    "test_module": "sklearn/linear_model/tests/test_logistic.py",
+    "runner": "review_materials/newton-35535/run_checks.py",
+    "commit": "c656ae7c53cd7ff6a087db2a0eab04ea987834d7",
+    "assembled_ref": "22bba1b1f4df1fa03ff3ddb32d8db360f9a39447",
+    "core_ref": "152e0528109ad2b87e80866aaa32f539bf3b9509"
+  }
+}

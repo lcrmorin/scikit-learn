@@ -1,0 +1,27 @@
+--- a/sklearn/linear_model/_linear_loss.py
++++ b/sklearn/linear_model/_linear_loss.py
+@@ -24,7 +24,7 @@
+ from sklearn.utils._sparse import _align_api_if_sparse
+ from sklearn.utils.extmath import safe_sparse_dot, squared_norm
+
+-_BINARY_HESSIAN_WEIGHTED_X_MAX_BYTES = 4 * 1024**2
++_BINARY_HESSIAN_WEIGHTED_X_MAX_BYTES = 2 * 1024**2
+
+
+ def sandwich_dot(X, W):
+@@ -905,13 +905,10 @@
+             hess, cross = _sandwich_dot_blocked(
+                 X, hess_pointwise, block_rows, xp, return_cross_term=self.fit_intercept
+             )
+-        elif self.fit_intercept:
+-            WX = hess_pointwise[:, None] * X
+-            hess = X.T @ WX
+-            cross = xp.sum(WX, axis=0)
+-            del WX
+         else:
+             hess = sandwich_dot(X, hess_pointwise)
++            if self.fit_intercept:
++                cross = X.T @ hess_pointwise
+         if l2_reg_strength > 0:
+             _add_to_diagonal(hess, l2_reg_strength, xp)
+         if self.fit_intercept:
