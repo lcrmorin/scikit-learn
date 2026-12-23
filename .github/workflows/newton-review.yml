@@ -1,0 +1,68 @@
+name: Personal Newton review checks
+
+on:
+  push:
+    branches: [newton-review-shareable-dec23]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-newton-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpu:
+    name: CPU Newton and shared-loss checks
+    if: github.repository == 'lcrmorin/scikit-learn'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      SCIPY_ARRAY_API: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install build and test dependencies
+        run: |
+          python -m pip install 'pip>=26.2.2'
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy scipy 'cython>=3.1.2,<3.2.6' 'meson-python>=0.17.1' ninja joblib threadpoolctl 'narwhals>=2.0.1' 'pytest>=9' array-api-strict pandas 'ruff==0.12.2'
+          python -m pip install --no-build-isolation -e .
+      - name: Record environment
+        run: |
+          mkdir -p review-results
+          python -m pip freeze > review-results/environment.txt
+          python -c 'import sklearn; sklearn.show_versions()'
+      - name: Lint changed Python files
+        run: |
+          files=(sklearn/linear_model/_glm/_newton_solver.py sklearn/linear_model/_glm/tests/test_newton_solver.py sklearn/linear_model/_linear_loss.py sklearn/linear_model/_logistic.py sklearn/linear_model/tests/test_linear_loss.py sklearn/linear_model/tests/test_logistic.py review_materials/newton-35535/run_checks.py review_materials/newton-35535/benchmarks/benchmark.py)
+          ruff check "${files[@]}"
+          ruff format --check "${files[@]}"
+      - name: Newton and shared-loss regression suite
+        run: |
+          python review_materials/newton-35535/run_checks.py -q sklearn/linear_model/_glm/tests/test_newton_solver.py sklearn/linear_model/tests/test_linear_loss.py sklearn/linear_model/tests/test_logistic.py -k 'not cuda and not xpu and not gpu and not mps and not (test_logistic_regression_cv_array_api_compliance and lbfgs)' --tb=short --color=no --junitxml=review-results/cpu.xml
+      - name: Force binary Hessian blocking on small fixtures
+        run: |
+          python review_materials/newton-35535/run_checks.py --block-bytes 16 -q sklearn/linear_model/tests/test_linear_loss.py -k 'sandwich_dot_blocked_partial_block or (test_gradient_hessian_array_api and HalfBinomialLoss and (array_api_strict or (torch and cpu)))' --tb=short --color=no --junitxml=review-results/blocking.xml
+      - name: Standalone L-BFGS CV diagnostic (outside Newton scope)
+        id: lbfgs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          python review_materials/newton-35535/run_checks.py -q sklearn/linear_model/tests/test_logistic.py -k 'test_logistic_regression_cv_array_api_compliance and lbfgs and not cuda and not xpu and not gpu and not mps' --tb=short --color=no --junitxml=review-results/lbfgs-cv.xml
+      - name: Identify diagnostic failure
+        if: ${{ !cancelled() && steps.lbfgs.outcome == 'failure' }}
+        run: |
+          echo 'Standalone L-BFGS CV failed; inspect lbfgs-cv.xml. This diagnostic is outside the Newton review gate. The branch guide records matching failures on the unchanged PR base on macOS.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Save test results and environment
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: newton-review-results
+          path: review-results/

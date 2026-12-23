@@ -1,0 +1,43 @@
+{
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "python": "3.12.2 (main, Apr 27 2024, 08:42:29) [Clang 15.0.0 (clang-1500.3.9.4)]",
+  "torch": "2.15.0",
+  "numpy": "2.5.2",
+  "scipy": "1.18.0",
+  "sklearn": "1.10.dev0",
+  "devices": [
+    "cpu",
+    "mps"
+  ],
+  "cases": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "rounds": 7,
+  "warmups": 2,
+  "dtype": "float32",
+  "torch_threads": 1,
+  "mps_fallback": false,
+  "source_sha256": "451074bc25d1cc21a36a40c822d4466aadd9f7dd90f226d4e965c3f388bbf5a7",
+  "threadpools": [
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libomp",
+      "version": null,
+      "library": "libomp.dylib"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libomp",
+      "version": null,
+      "library": "libomp.dylib"
+    }
+  ],
+  "publication_note": "Local source and library paths omitted; numerical results and version fields unchanged."
+}
