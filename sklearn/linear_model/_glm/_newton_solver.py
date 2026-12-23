@@ -776,7 +776,7 @@ class NewtonCholeskySolver(NewtonSolver):
             # intercept -= intercept of last class
             self.coef[-n_classes:] -= self.coef[-1]
 
-        # Memory buffers for pointwise gradient and hessian.
+        # NumPy memory buffers for pointwise gradient and hessian.
         n_samples = X.shape[0]
         if self.linear_loss.base_loss.is_multiclass:
             self.grad_pointwise = np.empty_like(
@@ -813,8 +813,9 @@ class NewtonCholeskySolver(NewtonSolver):
     def prepare_gradient_hessian(self):
         """Prepare gradient and hessian, in particular for the multiclass case.
 
-        This can't go into update_gradient_hessian because we need to keep the original
+        This can't go into update_gradient_hessian because we need to keep full-size
         self.gradient and self.hessian for line search and convergence checks.
+        Fixed reference-class coordinates are zeroed in place.
         """
         xp, _ = get_namespace(self.coef)
         # Note: The following case distinction could also be shifted to the
