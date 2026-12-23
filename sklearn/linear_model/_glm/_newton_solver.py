@@ -825,7 +825,7 @@ class NewtonCholeskySolver(NewtonSolver):
             # at least the intercepts. This can be seen by noting that predicted
             # probabilities are invariant under shifting all coefficients of a single
             # feature j for all classes by the same amount c:
-            #   coef[k, :] -> coef[k, :] + c    =>    proba stays the same
+            #   coef[:, j] -> coef[:, j] + c    =>    proba stays the same
             # where we have assumed coef.shape = (n_classes, n_features).
             # Therefore, also the loss (-log-likelihood), gradient and hessian stay the
             # same, see
@@ -853,7 +853,7 @@ class NewtonCholeskySolver(NewtonSolver):
             #             [3,  9, x, 21, 22, x]
             #             [4, 10, x, 22, 28, x]
             #             [x,  x, x,  x, x,  x]
-            # The following slicing triggers copies of gradient and hessian.
+            # Whether these reductions copy depends on the layout and backend.
             gradient = _ravel(xp.reshape(self.gradient, (-1, n_classes))[:, :-1], xp=xp)
             hessian = xp.reshape(
                 xp.reshape(self.hessian, (n_dof, n_classes, n_dof, n_classes))[
@@ -962,6 +962,7 @@ class NewtonCholeskySolver(NewtonSolver):
             # We convert now to this convention. Note that it does not change
             # the predicted probabilities.
             n_classes = self.linear_loss.base_loss.n_classes
+            # Put classes on the last axis before centering each feature.
             coef = xp.reshape(self.coef, (-1, n_classes))
             self.coef = _ravel(coef - xp.mean(coef, axis=1, keepdims=True), xp=xp)
         elif self.is_multinomial_with_intercept:
