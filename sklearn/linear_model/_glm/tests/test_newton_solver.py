@@ -11,7 +11,7 @@ from scipy import linalg, sparse
 
 from sklearn import config_context
 from sklearn._loss import HalfMultinomialLoss, HalfPoissonLoss, HalfSquaredError
-from sklearn._loss.loss import HalfPoissonLossArrayAPI
+from sklearn._loss.loss import HalfMultinomialLossArrayAPI, HalfPoissonLossArrayAPI
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.linear_model._cd_fast import (
     enet_coordinate_descent_gram,
@@ -39,6 +39,28 @@ from sklearn.utils._testing import (
 )
 from sklearn.utils.extmath import softmax
 from sklearn.utils.fixes import parse_version, sp_version
+
+
+def test_newton_cholesky_array_api_pack_multinomial_coef():
+    """Pack a nonzero coefficient matrix before centering the intercepts."""
+    xp, device = _array_api_for_tests("array_api_strict", "device1", "float64")
+    X = xp.asarray([[-1.0], [0.0], [1.0]], device=device)
+    y = xp.asarray([0.0, 1.0, 2.0], device=device)
+    coef = xp.asarray([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], device=device)
+    linear_loss = LinearModelLoss(
+        base_loss=HalfMultinomialLossArrayAPI(n_classes=3, xp=xp, device=device),
+        fit_intercept=True,
+    )
+    solver = NewtonCholeskySolver(
+        coef=coef, linear_loss=linear_loss, l2_reg_strength=0.5
+    )
+
+    with config_context(array_api_dispatch=True):
+        solver.setup(X, y, sample_weight=None)
+
+    assert_array_equal(
+        _convert_to_numpy(solver.coef, xp), [1.0, 3.0, 5.0, -4.0, -2.0, 0.0]
+    )
 
 
 @pytest.mark.parametrize(
