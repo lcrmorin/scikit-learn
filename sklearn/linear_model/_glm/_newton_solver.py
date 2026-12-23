@@ -50,7 +50,8 @@ def _solve_newton_system(hessian, gradient, xp):
     # single factorization. The reciprocal condition number
     # 1 / (||H||_1 ||H^-1||_1) depends only on the Hessian, not on
     # the gradient, mirroring the check done by SciPy's LAPACK-based
-    # solver on NumPy inputs.
+    # solver on NumPy inputs. SciPy estimates the inverse norm from the
+    # factorization; this Array API path obtains the full inverse.
     n_params = hessian.shape[0]
     identity = xp.eye(n_params, dtype=hessian.dtype, device=array_device(hessian))
     solution = _solve_spd(
