@@ -1615,23 +1615,16 @@ class HalfBinomialLossArrayAPI(ArrayAPILossMixin, HalfBinomialLoss):
         raw_prediction,
         sample_weight=None,
     ):
-        # with y_pred = expit(raw)
-        # hessian = y_pred * (1 - y_pred) = exp( raw) / (1 + exp( raw))**2
-        #                                 = exp(-raw) / (1 + exp(-raw))**2
-        raw_prediction_exp = self.xp.exp(raw_prediction)
-        grad = self._compute_gradient(
-            y_true=y_true,
-            raw_prediction=raw_prediction,
-            sample_weight=sample_weight,
-            raw_prediction_exp=raw_prediction_exp,
-        )
-        neg_raw_prediction_exp = 1 / raw_prediction_exp
-        hess = self.xp.where(
-            raw_prediction_exp > 0,
-            neg_raw_prediction_exp / (1 + neg_raw_prediction_exp) ** 2,
-            raw_prediction_exp / (1 + raw_prediction_exp) ** 2,
-        )
+        # Use the smaller of the two class probabilities to avoid overflow
+        # and cancellation when the predicted probability is close to one.
+        xp = self.xp
+        exp_neg_abs = xp.exp(-xp.abs(raw_prediction))
+        denominator = 1 + exp_neg_abs
+        p_min = exp_neg_abs / denominator
+        grad = xp.where(raw_prediction >= 0, (1 - y_true) - p_min, p_min - y_true)
+        hess = p_min / denominator
         if sample_weight is not None:
+            grad *= sample_weight
             hess *= sample_weight
         return grad, hess
 
