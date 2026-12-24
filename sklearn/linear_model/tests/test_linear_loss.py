@@ -622,12 +622,15 @@ def test_gradient_hessian_array_api(
     use_sample_weight,
     l2_reg_strength,
     use_raw_prediction,
+    global_random_seed,
 ):
     """Match the Cython-backed gradient and full Hessian, including cross blocks."""
     xp, device = _array_api_for_tests(array_namespace, device_name, dtype_name)
     loss_kwargs = {"n_classes": 3} if base_loss is HalfMultinomialLoss else {}
     loss = LinearModelLoss(base_loss(**loss_kwargs), fit_intercept=fit_intercept)
-    X, y, coef = random_X_y_coef(loss, n_samples=15, n_features=4)
+    X, y, coef = random_X_y_coef(
+        loss, n_samples=15, n_features=4, seed=global_random_seed
+    )
     X, y, coef = (a.astype(dtype_name) for a in (X, y, coef))
     if flatten_coef:
         coef = coef.ravel(order="F")
