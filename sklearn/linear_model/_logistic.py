@@ -456,6 +456,8 @@ def _logistic_regression_path(
     xp, _, device = get_namespace_and_device(X)
     # L-BFGS still needs coef / w0 as NumPy arrays.
     coef_as_xp = solver in ("newton-cg", "newton-cholesky")
+    if coef_as_xp and not _is_numpy_namespace(xp):
+        tol = float(tol)
 
     # Preprocessing.
     if check_input:
@@ -629,8 +631,12 @@ def _logistic_regression_path(
     coefs_order = "C" if not _is_numpy_namespace(xp) else "K"
     for i, (alpha, C) in enumerate(zip(alphas, Cs)):
         if use_alpha:
+            if not _is_numpy_namespace(xp):
+                alpha = float(alpha)
             l2_reg_strength = alpha / sw_sum
         else:
+            if not _is_numpy_namespace(xp):
+                C = float(C)
             l2_reg_strength = 1.0 / (C * sw_sum)
 
         if solver == "lbfgs":
