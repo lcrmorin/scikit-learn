@@ -5,6 +5,8 @@ Note that correctness of losses (which compose LinearModelLoss) is already well
 covered in the _loss module.
 """
 
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -21,6 +23,7 @@ from sklearn._loss.loss import (
     HalfPoissonLossArrayAPI,
 )
 from sklearn.datasets import make_low_rank_matrix
+from sklearn.linear_model import _linear_loss
 from sklearn.linear_model._linear_loss import (
     LinearModelLoss,
     Multinomial_LDL_Decomposition,
@@ -95,7 +98,9 @@ def random_X_y_coef(
 @pytest.mark.parametrize("negative_weights", [False, True])
 @pytest.mark.parametrize("csr_container", [lambda x: x] + CSR_CONTAINERS)
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_sandwich_dot(negative_weights, csr_container, dtype, global_random_seed):
+def test_sandwich_dot(
+    negative_weights, csr_container, dtype, global_random_seed, monkeypatch
+):
     """Test sandwich_dot against the naive X.T @ diag(W) @ X."""
     rng = np.random.default_rng(global_random_seed)
     X = rng.standard_normal(size=(50, 7)).astype(dtype)
@@ -103,11 +108,22 @@ def test_sandwich_dot(negative_weights, csr_container, dtype, global_random_seed
     if negative_weights:
         W[::5] *= -1
     expected = X.T @ np.diag(W) @ X
+    design_bytes = X.nbytes
     X = csr_container(X)
     result = sandwich_dot(X, W)
     assert result.dtype == dtype
     rtol = 1e-4 if dtype == np.float32 else 1e-12
     assert_allclose(result, expected, rtol=rtol, atol=rtol)
+
+    # At the byte threshold, only dense X should use four blocks.
+    monkeypatch.setattr(_linear_loss, "_LARGE_MATRIX_BYTES", design_bytes)
+    spy = Mock(wraps=_linear_loss._sandwich_dot_blocked)
+    monkeypatch.setattr(_linear_loss, "_sandwich_dot_blocked", spy)
+    gram, cross = sandwich_dot(X, W, return_cross_term=True)
+    assert spy.called == isinstance(X, np.ndarray)
+    assert gram.dtype == cross.dtype == dtype
+    assert_allclose(gram, expected, rtol=rtol, atol=rtol)
+    assert_allclose(cross, X.T @ W, rtol=rtol, atol=rtol)
 
 
 @pytest.mark.parametrize(
@@ -115,8 +131,9 @@ def test_sandwich_dot(negative_weights, csr_container, dtype, global_random_seed
     yield_namespace_device_dtype_combinations(),
 )
 @pytest.mark.parametrize("negative_weights", [False, True])
+@pytest.mark.parametrize("blocked", [False, True])
 def test_sandwich_dot_array_api(
-    array_namespace, device_name, dtype_name, negative_weights
+    array_namespace, device_name, dtype_name, negative_weights, blocked, monkeypatch
 ):
     xp, device = _array_api_for_tests(array_namespace, device_name, dtype_name)
     rng = np.random.RandomState(0)
@@ -125,6 +142,8 @@ def test_sandwich_dot_array_api(
     if negative_weights:
         W[::5] *= -1
     expected = sandwich_dot(X, W)
+    if blocked:
+        monkeypatch.setattr(_linear_loss, "_LARGE_MATRIX_BYTES", X.nbytes)
     with config_context(array_api_dispatch=True):
         result = sandwich_dot(
             xp.asarray(X, device=device), xp.asarray(W, device=device)
@@ -133,6 +152,46 @@ def test_sandwich_dot_array_api(
         result_np = _convert_to_numpy(result, xp=xp)
     rtol = 1e-4 if dtype_name == "float32" else 1e-12
     assert_allclose(result_np, expected, rtol=rtol, atol=rtol)
+
+
+@pytest.mark.parametrize(
+    "n_samples, threshold, block_rows",
+    [
+        (11, 1, None),  # The two extra Gram matrices offset the savings.
+        (12, 208, None),  # Below the byte threshold.
+        (13, 208, 4),  # Exactly at the threshold, one row in the last block.
+        (15, 208, 4),
+        (16, 208, 4),
+        (17, 208, 5),
+    ],
+)
+def test_binary_hessian_block_dispatch(
+    n_samples, threshold, block_rows, monkeypatch, global_random_seed
+):
+    # Each row of the weighted design holds four float32 values (16 bytes).
+    xp, device = _array_api_for_tests("array_api_strict", "device1", "float32")
+    loss = LinearModelLoss(HalfBinomialLoss(), fit_intercept=True)
+    X, y, coef = random_X_y_coef(loss, n_samples, n_features=4, seed=global_random_seed)
+    sample_weight = np.linspace(0.5, 2, n_samples)
+    args = [a.astype(np.float32) for a in (coef, X, y, sample_weight)]
+    expected_grad, expected_hess, _ = loss.gradient_hessian(*args, l2_reg_strength=0.5)
+
+    monkeypatch.setattr(_linear_loss, "_LARGE_MATRIX_BYTES", threshold)
+    spy = Mock(wraps=_linear_loss._sandwich_dot_blocked)
+    monkeypatch.setattr(_linear_loss, "_sandwich_dot_blocked", spy)
+    loss_xp = LinearModelLoss(
+        HalfBinomialLossArrayAPI(xp=xp, device=device), fit_intercept=True
+    )
+    with config_context(array_api_dispatch=True):
+        grad, hess, warning = loss_xp.gradient_hessian(
+            *(xp.asarray(a, device=device) for a in args), l2_reg_strength=0.5
+        )
+    assert spy.called == (block_rows is not None)
+    if spy.called:
+        assert spy.call_args.args[2] == block_rows
+    assert not warning
+    assert_allclose(_convert_to_numpy(grad, xp), expected_grad, rtol=1e-5, atol=1e-7)
+    assert_allclose(_convert_to_numpy(hess, xp), expected_hess, rtol=1e-5, atol=1e-7)
 
 
 @pytest.mark.parametrize("base_loss", LOSSES)

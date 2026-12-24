@@ -22,9 +22,12 @@ from sklearn.utils._array_api import (
 from sklearn.utils._sparse import _align_api_if_sparse
 from sklearn.utils.extmath import safe_sparse_dot, squared_norm
 
+# Switch to lower-memory matrix operations at 64 MiB.
+_LARGE_MATRIX_BYTES = 64 * 1024**2
 
-def sandwich_dot(X, W):
-    """Compute the sandwich product X.T @ diag(W) @ X."""
+
+def sandwich_dot(X, W, *, return_cross_term=False):
+    """Compute X.T @ diag(W) @ X and optionally return X.T @ W alongside it."""
     # TODO: This "sandwich product" is the main computational bottleneck for solvers
     # that use the full hessian matrix. Here, thread parallelism would pay-off the
     # most.
@@ -38,9 +41,9 @@ def sandwich_dot(X, W):
     # thread, SYRK is up to 1.8 times faster than GEMM. But for n_samples >> n_features,
     # SYRK scales much worse with the number of threads than GEMM (OpenBLAS and MKL),
     # resulting in slowdowns of a factor of 2 and more on multi-core machines.
-    n_samples = X.shape[0]
+    n_samples, n_features = X.shape
     if sparse.issparse(X):
-        return _align_api_if_sparse(
+        gram = _align_api_if_sparse(
             safe_sparse_dot(
                 X.T,
                 sparse.dia_array((W, 0), shape=(n_samples, n_samples)) @ X,
@@ -48,10 +51,47 @@ def sandwich_dot(X, W):
             )
         )
     else:
-        # np.einsum may use less memory but the following, using BLAS matrix
-        # multiplication (GEMM), is by far faster.
-        WX = W[:, None] * X
-        return X.T @ WX
+        # Limit the weighted temporary to roughly one quarter of the design
+        # without increasing the number of products as n_samples grows.
+        block_rows = (n_samples + 3) // 4
+        n_elements = n_samples * n_features
+        # The partial Gram matrix and its sum with the running total can
+        # coexist. Only block if the saved rows cover both matrices.
+        # Skip dtype lookups when even float64 is below the threshold.
+        if (
+            block_rows + 2 * n_features < n_samples
+            and n_elements * 8 >= _LARGE_MATRIX_BYTES
+        ):
+            xp, _ = get_namespace(X, W)
+            dtype = xp.result_type(X.dtype, W.dtype)
+            if xp.isdtype(dtype, "real floating") and (
+                n_elements * (xp.finfo(dtype).bits // 8) >= _LARGE_MATRIX_BYTES
+            ):
+                return _sandwich_dot_blocked(
+                    X, W, block_rows, xp, return_cross_term=return_cross_term
+                )
+        gram = X.T @ (W[:, None] * X)
+
+    if return_cross_term:
+        return gram, X.T @ W
+    return gram
+
+
+def _sandwich_dot_blocked(X, W, block_rows, xp, *, return_cross_term):
+    """Accumulate the contributions from each row block, including the last."""
+    gram = cross = None
+    for start in range(0, X.shape[0], block_rows):
+        rows = slice(start, min(start + block_rows, X.shape[0]))
+        X_block = X[rows, :]
+        WX = W[rows, None] * X_block
+        block = X_block.T @ WX
+        if return_cross_term:
+            # Reuse the weighted rows for the intercept instead of rereading X.
+            block_cross = xp.sum(WX, axis=0)
+            cross = block_cross if cross is None else cross + block_cross
+        del WX
+        gram = block if gram is None else gram + block
+    return (gram, cross) if return_cross_term else gram
 
 
 class LinearModelLoss:
@@ -869,11 +909,13 @@ class LinearModelLoss:
             return grad, None, True
 
         curvature = xp.abs(curvature)
-        hess = sandwich_dot(X, curvature)
+        if self.fit_intercept:
+            hess, cross = sandwich_dot(X, curvature, return_cross_term=True)
+        else:
+            hess = sandwich_dot(X, curvature)
         if l2_reg_strength > 0:
             _add_to_diagonal(hess, l2_reg_strength, xp)
         if self.fit_intercept:
-            cross = X.T @ curvature
             last_row = xp.concat((cross, xp.reshape(xp.sum(curvature), (1,))))
             hess = xp.concat(
                 (xp.concat((hess, cross[:, None]), axis=1), last_row[None, :]),
