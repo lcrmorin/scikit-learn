@@ -2905,7 +2905,7 @@ def test_logistic_regression_array_api_compliance(
         lr_np = LogisticRegression(**lr_params).fit(
             X_np, y_np, sample_weight=sample_weight
         )
-        # Make sure that the reference fit converged.
+        # Check that the reference fit stopped before reaching max_iter.
         assert lr_np.n_iter_ < lr_np.max_iter
 
         # Test that alpha was not too large for meaningful testing.
@@ -2926,7 +2926,7 @@ def test_logistic_regression_array_api_compliance(
         lr_xp = LogisticRegression(**lr_params).fit(
             X_xp, y_xp_or_np, sample_weight=sample_weight
         )
-        # Make sure that we converge when using the namespace/device specific fit.
+        # Check that the backend fit stopped before reaching max_iter.
         assert lr_xp.n_iter_.shape == lr_np.n_iter_.shape
         assert int(lr_xp.n_iter_[0]) < lr_xp.max_iter
 
@@ -3052,7 +3052,7 @@ def test_logistic_regression_cv_array_api_compliance(
     lr_cv_np = LogisticRegressionCV(**lr_cv_params).fit(
         X_np, y_np, sample_weight=sample_weight
     )
-    # Make sure that the reference fit converged.
+    # Check that no fold reached max_iter along the regularization path.
     assert np.max(lr_cv_np.n_iter_) < lr_cv_np.max_iter
 
     # Test that alpha was not too large for meaningful testing.
