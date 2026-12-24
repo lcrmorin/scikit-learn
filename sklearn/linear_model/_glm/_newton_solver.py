@@ -242,16 +242,16 @@ class NewtonSolver(ABC):
 
     Attributes
     ----------
-    coef_old : ndarray of shape coef.shape
+    coef_old : array of shape coef.shape
         Coefficient of previous iteration.
 
-    coef_newton : ndarray of shape coef.shape
+    coef_newton : array of shape coef.shape
         Newton step.
 
-    gradient : ndarray of shape coef.shape
+    gradient : array of shape coef.shape
         Gradient of the loss w.r.t. the coefficients.
 
-    gradient_old : ndarray of shape coef.shape
+    gradient_old : array of shape coef.shape
         Gradient of previous iteration.
 
     loss_value : float
@@ -260,7 +260,7 @@ class NewtonSolver(ABC):
     loss_value_old : float
         Value of objective function of previous itertion.
 
-    raw_prediction : ndarray of shape (n_samples,) or (n_samples, n_classes)
+    raw_prediction : array of shape (n_samples,) or (n_samples, n_classes)
 
     converged : bool
         Indicator for convergence of the solver.
@@ -845,8 +845,8 @@ class NewtonCholeskySolver(NewtonSolver):
     def prepare_gradient_hessian(self):
         """Prepare gradient and hessian, in particular for the multiclass case.
 
-        This can't go into update_gradient_hessian because we need to keep the original
-        self.gradient and self.hessian for line search and convergence checks.
+        Keep full-size derivatives for line search and convergence checks.
+        Fixed reference-class coordinates are zeroed in place.
         """
         xp, _ = get_namespace(self.coef)
         # Note: The following case distinction could also be shifted to the
@@ -856,7 +856,7 @@ class NewtonCholeskySolver(NewtonSolver):
             # at least the intercepts. This can be seen by noting that predicted
             # probabilities are invariant under shifting all coefficients of a single
             # feature j for all classes by the same amount c:
-            #   coef[k, :] -> coef[k, :] + c    =>    proba stays the same
+            #   coef[:, j] -> coef[:, j] + c    =>    proba stays the same
             # where we have assumed coef.shape = (n_classes, n_features).
             # Therefore, also the loss (-log-likelihood), gradient and hessian stay the
             # same, see
