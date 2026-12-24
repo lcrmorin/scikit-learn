@@ -15,6 +15,7 @@ from sklearn.utils._array_api import (
     _add_to_diagonal,
     _is_numpy_namespace,
     _ravel,
+    array_device,
     get_namespace,
     get_namespace_and_device,
     move_to,
@@ -640,7 +641,7 @@ class LinearModelLoss:
             weights, intercept, raw_prediction = self.weight_intercept_raw(coef, X)
         else:
             weights, intercept = self.weight_intercept(coef)
-        xp, _, device = get_namespace_and_device(X)
+        xp, _ = get_namespace(X)
         if not _is_numpy_namespace(xp):
             if any(
                 out is not None
@@ -661,7 +662,7 @@ class LinearModelLoss:
                 raw_prediction,
                 weights,
                 xp,
-                device,
+                array_device(X),
             )
 
         sw_sum = n_samples if sample_weight is None else np.sum(sample_weight)
