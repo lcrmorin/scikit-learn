@@ -10,6 +10,7 @@ import warnings
 import numpy as np
 from scipy import sparse
 
+from sklearn._loss import HalfBinomialLossArrayAPI
 from sklearn.externals import array_api_compat
 from sklearn.utils._array_api import (
     _add_to_diagonal,
@@ -22,6 +23,8 @@ from sklearn.utils._array_api import (
 )
 from sklearn.utils._sparse import _align_api_if_sparse
 from sklearn.utils.extmath import safe_sparse_dot, squared_norm
+
+_BINARY_HESSIAN_WEIGHTED_X_MAX_BYTES = 2 * 1024**2
 
 
 def sandwich_dot(X, W):
@@ -53,6 +56,24 @@ def sandwich_dot(X, W):
         # multiplication (GEMM), is by far faster.
         WX = W[:, None] * X
         return X.T @ WX
+
+
+def _sandwich_dot_blocked(X, W, block_rows, xp, *, return_cross_term):
+    """Return the row-blocked sandwich product and optionally X.T @ W."""
+    gram = cross = None
+    n_samples = X.shape[0]
+    for start in range(0, n_samples, block_rows):
+        rows = slice(start, min(start + block_rows, n_samples))
+        X_block = X[rows, :]
+        WX_block = W[rows, None] * X_block
+        block_gram = X_block.T @ WX_block
+        block_cross = xp.sum(WX_block, axis=0) if return_cross_term else None
+        del WX_block
+
+        gram = block_gram if gram is None else gram + block_gram
+        if return_cross_term:
+            cross = block_cross if cross is None else cross + block_cross
+    return gram, cross
 
 
 class LinearModelLoss:
@@ -871,11 +892,26 @@ class LinearModelLoss:
             return grad, None, True
 
         hess_pointwise = xp.abs(hess_pointwise)
-        hess = sandwich_dot(X, hess_pointwise)
+        n_samples, n_features = X.shape
+        block_rows = n_samples
+        if isinstance(self.base_loss, HalfBinomialLossArrayAPI):
+            weighted_dtype = xp.result_type(X.dtype, hess_pointwise.dtype)
+            row_bytes = max(1, n_features * (xp.finfo(weighted_dtype).bits // 8))
+            block_rows = max(1, _BINARY_HESSIAN_WEIGHTED_X_MAX_BYTES // row_bytes)
+
+        # A partial Hessian and its sum with the running Hessian can coexist.
+        # Use blocks only if the weighted-design savings cover both matrices.
+        if block_rows + 2 * n_features < n_samples:
+            hess, cross = _sandwich_dot_blocked(
+                X, hess_pointwise, block_rows, xp, return_cross_term=self.fit_intercept
+            )
+        else:
+            hess = sandwich_dot(X, hess_pointwise)
+            if self.fit_intercept:
+                cross = X.T @ hess_pointwise
         if l2_reg_strength > 0:
             _add_to_diagonal(hess, l2_reg_strength, xp)
         if self.fit_intercept:
-            cross = X.T @ hess_pointwise
             last_row = xp.concat((cross, xp.reshape(xp.sum(hess_pointwise), (1,))))
             hess = xp.concat(
                 (xp.concat((hess, cross[:, None]), axis=1), last_row[None, :]),
