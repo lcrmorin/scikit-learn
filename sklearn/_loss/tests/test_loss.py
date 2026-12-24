@@ -1497,6 +1497,32 @@ def test_loss_array_api(
     "namespace, device_name, dtype_name",
     yield_namespace_device_dtype_combinations(),
 )
+def test_binomial_gradient_hessian_extreme_logits(namespace, device_name, dtype_name):
+    xp, device = _array_api_for_tests(namespace, device_name, dtype_name)
+    dtype = getattr(xp, dtype_name or "float32")
+    loss = HalfBinomialLossArrayAPI(xp=xp, device=device)
+    raw = xp.asarray([-50, 50, -90, 90, -90, 0], dtype=dtype, device=device)
+    y = xp.asarray([0, 1, 0, 1, 0, 0.25], dtype=dtype, device=device)
+    weights = xp.asarray([1, 1, 1, 1, 0, 2], dtype=dtype, device=device)
+    with config_context(array_api_dispatch=True):
+        grad, hess = loss.gradient_hessian(y, raw, sample_weight=weights)
+        grad, hess = move_to(grad, hess, xp=np, device="cpu")
+
+    # At ±50 the curvature is representable even in float32. At ±90
+    # subnormal values may be flushed to zero on some devices.
+    assert_allclose(hess[:2], np.exp(-50), rtol=1e-5, atol=0)
+    assert_allclose(grad[:2], [np.exp(-50), -np.exp(-50)], rtol=1e-5, atol=0)
+    assert np.isfinite(grad).all()
+    assert np.isfinite(hess).all()
+    assert (hess >= 0).all()
+    assert_array_equal(grad[4:], [0, 0.5])
+    assert_array_equal(hess[4:], [0, 0.5])
+
+
+@pytest.mark.parametrize(
+    "namespace, device_name, dtype_name",
+    yield_namespace_device_dtype_combinations(),
+)
 def test_log1pexp(namespace, device_name, dtype_name):
     mpmath = pytest.importorskip("mpmath")
     mpmath.mp.prec = 100  # Significantly more precise reference than float64.
