@@ -75,7 +75,7 @@ def _solve_newton_system(hessian, gradient, xp):
         raise _SingularMatrixError(
             "Hessian has a reciprocal condition number below machine precision."
         )
-    return solution[:, 0]
+    return xp.asarray(solution[:, 0], copy=True)
 
 
 def min_norm_subgradient(alpha, gradient, coef, linear_loss):
