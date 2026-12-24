@@ -376,7 +376,7 @@ class LinearModelLoss:
         loss : float
             Weighted average of losses per sample, plus penalty.
 
-        gradient : ndarray of shape coef.shape
+        gradient : array of shape coef.shape
              The gradient of the loss.
         """
         (n_samples, n_features), n_classes = X.shape, self.base_loss.n_classes
@@ -489,7 +489,7 @@ class LinearModelLoss:
 
         Returns
         -------
-        gradient : ndarray of shape coef.shape
+        gradient : array of shape coef.shape
              The gradient of the loss.
         """
         (n_samples, n_features), n_classes = X.shape, self.base_loss.n_classes
@@ -586,7 +586,7 @@ class LinearModelLoss:
 
         Returns
         -------
-        gradient : ndarray of shape coef.shape
+        gradient : array of shape coef.shape
              The gradient of the loss.
 
         hessian : array of shape (n_dof, n_dof) or \
@@ -955,7 +955,7 @@ class LinearModelLoss:
 
         Returns
         -------
-        gradient : ndarray of shape coef.shape
+        gradient : array of shape coef.shape
              The gradient of the loss.
 
         hessp : callable

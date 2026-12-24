@@ -242,16 +242,16 @@ class NewtonSolver(ABC):
 
     Attributes
     ----------
-    coef_old : ndarray of shape coef.shape
+    coef_old : array of shape coef.shape
         Coefficient of previous iteration.
 
-    coef_newton : ndarray of shape coef.shape
+    coef_newton : array of shape coef.shape
         Newton step.
 
-    gradient : ndarray of shape coef.shape
+    gradient : array of shape coef.shape
         Gradient of the loss w.r.t. the coefficients.
 
-    gradient_old : ndarray of shape coef.shape
+    gradient_old : array of shape coef.shape
         Gradient of previous iteration.
 
     loss_value : float
@@ -260,7 +260,7 @@ class NewtonSolver(ABC):
     loss_value_old : float
         Value of objective function of previous itertion.
 
-    raw_prediction : ndarray of shape (n_samples,) or (n_samples, n_classes)
+    raw_prediction : array of shape (n_samples,) or (n_samples, n_classes)
 
     converged : bool
         Indicator for convergence of the solver.
