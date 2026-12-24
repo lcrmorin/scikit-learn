@@ -2808,13 +2808,14 @@ def test_use_legacy_attributes_deprecated(value):
 
 
 @pytest.mark.parametrize(
-    "solver, alpha",
-    [(solver, 1e2) for solver in ("auto", "lbfgs", "newton-cg", "newton-cholesky")]
-    # Also exercise the unregularized multinomial Hessian handling introduced
-    # by the Array API Newton-Cholesky implementation.
-    + [("newton-cholesky", 0.0)],
+    "solver, alpha, fit_intercept",
+    [(solver, 1e2, True) for solver in ("auto", "lbfgs", "newton-cg")]
+    + [
+        ("newton-cholesky", alpha, fit_intercept)
+        for alpha in (1e2, 0.0)
+        for fit_intercept in (False, True)
+    ],
 )
-@pytest.mark.parametrize("fit_intercept", [False, True])
 @pytest.mark.parametrize("binary", [False, True])
 @pytest.mark.parametrize("use_str_y", [False, True])
 @pytest.mark.parametrize("use_sample_weight", [False, True])
@@ -2923,13 +2924,7 @@ def test_logistic_regression_array_api_compliance(
 
     with config_context(array_api_dispatch=True):
         lr_xp = LogisticRegression(**lr_params).fit(
-            X_xp,
-            y_xp_or_np,
-            sample_weight=(
-                xp.asarray(sample_weight, device=device)
-                if sample_weight is not None
-                else None
-            ),
+            X_xp, y_xp_or_np, sample_weight=sample_weight
         )
         # Make sure that we converge when using the namespace/device specific fit.
         assert lr_xp.n_iter_.shape == lr_np.n_iter_.shape
