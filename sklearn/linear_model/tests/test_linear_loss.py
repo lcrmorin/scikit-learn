@@ -568,6 +568,32 @@ def test_multinomial_hessian_3_classes(sample_weight, global_random_seed):
     assert_allclose(hess, hess_expected)
 
 
+def test_multinomial_hessian_array_api_five_classes(global_random_seed, monkeypatch):
+    """Compare all class and intercept blocks with the Cython implementation."""
+    xp, device = _array_api_for_tests("array_api_strict", "device1", "float64")
+    loss = LinearModelLoss(HalfMultinomialLoss(n_classes=5), fit_intercept=True)
+    X, y, coef = random_X_y_coef(
+        loss, n_samples=15, n_features=3, seed=global_random_seed
+    )
+    sample_weight = np.linspace(0.5, 2, X.shape[0])
+    args = (coef.ravel(order="F"), X, y, sample_weight)
+    expected_grad, expected_hess, _ = loss.gradient_hessian(*args, l2_reg_strength=0.5)
+
+    # Exercise row blocking for both positive and negative class weights.
+    monkeypatch.setattr(_linear_loss, "_SANDWICH_DOT_MAX_BYTES", 96)
+    loss_xp = LinearModelLoss(
+        HalfMultinomialLossArrayAPI(n_classes=5, xp=xp, device=device),
+        fit_intercept=True,
+    )
+    with config_context(array_api_dispatch=True):
+        grad, hess, warning = loss_xp.gradient_hessian(
+            *(xp.asarray(a, device=device) for a in args), l2_reg_strength=0.5
+        )
+    assert not warning
+    assert_allclose(_convert_to_numpy(grad, xp), expected_grad, rtol=1e-12, atol=1e-14)
+    assert_allclose(_convert_to_numpy(hess, xp), expected_hess, rtol=1e-12, atol=1e-14)
+
+
 @pytest.mark.parametrize(
     "array_namespace, device_name, dtype_name",
     yield_namespace_device_dtype_combinations(),
