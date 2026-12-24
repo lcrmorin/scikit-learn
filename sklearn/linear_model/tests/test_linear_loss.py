@@ -579,6 +579,46 @@ def test_multinomial_hessian_3_classes(sample_weight, global_random_seed):
 
 
 @pytest.mark.parametrize(
+    "n_samples, threshold, preallocate",
+    [
+        (15, 3201, False),  # Both matrices are below the threshold.
+        (15, 3200, True),  # The 20 by 20 float64 Hessian reaches the threshold.
+        (101, 3232, True),  # So does the design after appending the intercept.
+        (15, 360, True),  # Also block the weighted products.
+    ],
+)
+def test_multinomial_hessian_array_api_five_classes(
+    n_samples, threshold, preallocate, global_random_seed, monkeypatch
+):
+    """Compare all class and intercept blocks with the Cython implementation."""
+    xp, device = _array_api_for_tests("array_api_strict", "device1", "float64")
+    loss = LinearModelLoss(HalfMultinomialLoss(n_classes=5), fit_intercept=True)
+    X, y, coef = random_X_y_coef(
+        loss, n_samples=n_samples, n_features=3, seed=global_random_seed
+    )
+    sample_weight = np.linspace(0.5, 2, X.shape[0])
+    args = (coef.ravel(order="F"), X, y, sample_weight)
+    expected_grad, expected_hess, _ = loss.gradient_hessian(*args, l2_reg_strength=0.5)
+
+    monkeypatch.setattr(_linear_loss, "_LARGE_MATRIX_BYTES", threshold)
+    spy = Mock(wraps=sandwich_dot)
+    monkeypatch.setattr(_linear_loss, "sandwich_dot", spy)
+    loss_xp = LinearModelLoss(
+        HalfMultinomialLossArrayAPI(n_classes=5, xp=xp, device=device),
+        fit_intercept=True,
+    )
+    with config_context(array_api_dispatch=True):
+        grad, hess, warning = loss_xp.gradient_hessian(
+            *(xp.asarray(a, device=device) for a in args), l2_reg_strength=0.5
+        )
+    # Only the stacked path passes an extra column of ones.
+    assert spy.call_args.args[0].shape[1] == (3 if preallocate else 4)
+    assert not warning
+    assert_allclose(_convert_to_numpy(grad, xp), expected_grad, rtol=1e-12, atol=1e-14)
+    assert_allclose(_convert_to_numpy(hess, xp), expected_hess, rtol=1e-12, atol=1e-14)
+
+
+@pytest.mark.parametrize(
     "array_namespace, device_name, dtype_name",
     yield_namespace_device_dtype_combinations(),
 )

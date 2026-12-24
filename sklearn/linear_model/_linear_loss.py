@@ -926,34 +926,55 @@ class LinearModelLoss:
     def _multinomial_hessian_array_api(
         self, X, probabilities, sample_weight, weight_sum, l2_reg_strength, xp, device
     ):
-        design = X
-        if self.fit_intercept:
-            ones = xp.ones((X.shape[0], 1), dtype=X.dtype, device=device)
-            design = xp.concat((X, ones), axis=1)
+        n_samples, n_features = X.shape
+        n_dof = n_features + int(self.fit_intercept)
         n_classes = probabilities.shape[1]
         weighted_probabilities = probabilities / weight_sum
         if sample_weight is not None:
             weighted_probabilities = weighted_probabilities * sample_weight[:, None]
 
-        # Each block is a weighted Gram matrix of the design. For classes k and l,
-        # the weights are w * p_k * (delta_kl - p_l) / sum(w).
-        blocks = []
+        # Stacking avoids many small assignments. For large matrices avoid
+        # copying the design to append ones or duplicating the full Hessian.
+        size = n_dof * n_classes
+        dtype = xp.result_type(X.dtype, weighted_probabilities.dtype)
+        itemsize = xp.finfo(dtype).bits // 8
+        preallocate = max(n_samples * n_dof, size**2) * itemsize >= _LARGE_MATRIX_BYTES
+        if preallocate:
+            hess = xp.empty(
+                (n_dof, n_classes, n_dof, n_classes), dtype=dtype, device=device
+            )
+        else:
+            design = X
+            if self.fit_intercept:
+                ones = xp.ones((n_samples, 1), dtype=X.dtype, device=device)
+                design = xp.concat((X, ones), axis=1)
+            blocks = [[None] * n_classes for _ in range(n_classes)]
+
+        # For classes k and l, the Gram matrix weights are
+        # w * p_k * (delta_kl - p_l) / sum(w).
         for k in range(n_classes):
-            row = []
-            for l in range(n_classes):
-                if l < k:
-                    block = blocks[l][k]
-                else:
-                    curvature = weighted_probabilities[:, k] * (
-                        (1 if k == l else 0) - probabilities[:, l]
+            for l in range(k, n_classes):
+                h = weighted_probabilities[:, k] * (
+                    (1 if k == l else 0) - probabilities[:, l]
+                )
+                if not preallocate:
+                    blocks[k][l] = blocks[l][k] = sandwich_dot(design, h)
+                    continue
+                if self.fit_intercept:
+                    hess[:n_features, k, :n_features, l], Xh = sandwich_dot(
+                        X, h, return_cross_term=True
                     )
-                    block = sandwich_dot(design, curvature)
-                row.append(block)
-            blocks.append(row)
-        # Stack as (feature, class, feature, class) so flattening each axis
-        # pair matches the coefficient order, with class varying fastest.
-        hess = xp.stack([xp.stack(row, axis=2) for row in blocks], axis=1)
-        size = design.shape[1] * n_classes
+                    hess[:n_features, k, -1, l] = Xh
+                    hess[-1, k, :n_features, l] = Xh
+                    hess[-1, k, -1, l] = xp.sum(h)
+                else:
+                    hess[:n_features, k, :n_features, l] = sandwich_dot(X, h)
+                if k != l:
+                    hess[:, l, :, k] = hess[:, k, :, l]
+
+        # Flatten the feature and class axes with class varying fastest.
+        if not preallocate:
+            hess = xp.stack([xp.stack(row, axis=2) for row in blocks], axis=1)
         hess = xp.reshape(hess, (size, size))
         if l2_reg_strength > 0:
             penalty = xp.full((size,), l2_reg_strength, dtype=X.dtype, device=device)
