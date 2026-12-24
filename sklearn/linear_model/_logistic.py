@@ -505,7 +505,7 @@ def _logistic_regression_path(
             # liblinear requires target values -1, +1, always float64
             y = xp.astype(2 * y - 1, xp.float64)
     else:
-        if coef_as_xp:
+        if coef_as_xp and not _is_numpy_namespace(xp):
             w0 = xp.zeros(
                 (size(classes), n_features + int(fit_intercept)),
                 dtype=X.dtype,
