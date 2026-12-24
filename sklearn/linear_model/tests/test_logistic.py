@@ -2904,7 +2904,7 @@ def test_logistic_regression_array_api_compliance(
         lr_np = LogisticRegression(**lr_params).fit(
             X_np, y_np, sample_weight=sample_weight
         )
-        # Make sure that the reference fit converged.
+        # Check that the reference fit stopped before reaching max_iter.
         assert lr_np.n_iter_ < lr_np.max_iter
 
         # Test that alpha was not too large for meaningful testing.
