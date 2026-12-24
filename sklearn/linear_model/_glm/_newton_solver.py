@@ -397,8 +397,7 @@ class NewtonSolver(ABC):
         ls_converged = False
         sigma = 0.00048828125  # 1/2**11, also called c1
         xp, _ = get_namespace(X)
-        # Use the input dtype's precision; on Array API backends the loss may
-        # be a Python float instead of a NumPy scalar.
+        # Both paths return a Python float for the loss. Use the precision of X.
         eps = 16 * xp.finfo(X.dtype).eps
         alpha = 1  # initial step size, Newton methods should always try 1 first.
 
