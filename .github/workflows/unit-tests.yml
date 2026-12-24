@@ -26,7 +26,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    if: github.repository == 'scikit-learn/scikit-learn'
+    if: github.repository == 'lcrmorin/scikit-learn' && github.event_name == 'push'
 
     steps:
       - name: Checkout
@@ -53,7 +53,7 @@ jobs:
   retrieve-commit-message:
     name: Retrieve the latest commit message
     runs-on: ubuntu-latest
-    if: github.repository == 'scikit-learn/scikit-learn'
+    if: github.repository == 'lcrmorin/scikit-learn' && github.event_name == 'push'
     outputs:
       message: ${{ steps.git-log.outputs.message }}
     steps:
@@ -87,7 +87,7 @@ jobs:
     #     ...
     name: Retrieve the selected tests
     runs-on: ubuntu-latest
-    if: github.repository == 'scikit-learn/scikit-learn'
+    if: github.repository == 'lcrmorin/scikit-learn' && github.event_name == 'push'
     outputs:
       tests: ${{ steps.selected-tests.outputs.tests }}
     needs: [retrieve-commit-message]
@@ -118,7 +118,7 @@ jobs:
   unit-tests:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    if: github.repository == 'scikit-learn/scikit-learn'
+    if: github.repository == 'lcrmorin/scikit-learn' && github.event_name == 'push'
     needs: [lint, retrieve-commit-message, retrieve-selected-tests]
     strategy:
       # Ensures that all builds run to completion even if one of them fails
@@ -300,14 +300,14 @@ jobs:
 
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@v7.1.1
-        if: ${{ env.COVERAGE == 'true' && needs.retrieve-selected-tests.outputs.tests == ''}}
+        if: false  # No external uploads on these temporary branches.
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           disable_search: true
 
       - name: Update tracking issue
-        if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')}}
+        if: false  # No issue updates on these temporary branches.
         shell: bash
         env:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
@@ -480,14 +480,14 @@ jobs:
 
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@v7.1.1
-        if: ${{ env.COVERAGE == 'true' && needs.retrieve-selected-tests.outputs.tests == ''}}
+        if: false  # No external uploads on these temporary branches.
         with:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           disable_search: true
 
       - name: Update tracking issue
-        if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')}}
+        if: false  # No issue updates on these temporary branches.
         env:
           BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
         run: |
@@ -508,7 +508,7 @@ jobs:
   check-job-statuses:
     name: Check all job statuses
     runs-on: ubuntu-latest
-    if: always() && github.repository == 'scikit-learn/scikit-learn'
+    if: always() && github.repository == 'lcrmorin/scikit-learn' && github.event_name == 'push'
     needs: [lint, unit-tests, debian-32bit, free-threaded, scipy-dev]
     steps:
       - uses: re-actors/alls-green@v1.3.0
