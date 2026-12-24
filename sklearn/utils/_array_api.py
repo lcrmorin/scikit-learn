@@ -108,6 +108,10 @@ def yield_namespace_device_dtype_combinations(include_numpy_namespaces=True):
             ):
                 yield array_namespace, device_name, dtype
 
+        elif array_namespace == "cupy":
+            yield array_namespace, None, None
+            yield array_namespace, None, "float32"
+
         elif array_namespace == "array_api_strict":
             # Always yield strings for consistent parametrization; _array_api_for_tests
             # creates Device objects when needed.
