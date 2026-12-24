@@ -767,7 +767,8 @@ class NewtonCholeskySolver(NewtonSolver):
         # For unregularized multinomial models, shift all classes so the last
         # class has zero coefficients, without changing predicted probabilities.
         # With regularization, only the unpenalized intercept can be shifted.
-        # Both backends use this convention before their first Newton step.
+        # Both backends use this convention. Only NumPy preallocates derivative
+        # buffers here for reuse across iterations.
         xp, _ = get_namespace(X)
         if not _is_numpy_namespace(xp):
             if self.is_multinomial_no_penalty:
@@ -836,8 +837,8 @@ class NewtonCholeskySolver(NewtonSolver):
     def prepare_gradient_hessian(self):
         """Prepare gradient and hessian, in particular for the multiclass case.
 
-        This can't go into update_gradient_hessian because we need to keep the original
-        self.gradient and self.hessian for line search and convergence checks.
+        Keep full-size derivatives for line search and convergence checks.
+        Fixed reference-class coordinates are zeroed in place.
         """
         xp, _ = get_namespace(self.coef)
         # Note: The following case distinction could also be shifted to the
